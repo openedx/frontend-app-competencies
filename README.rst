@@ -25,6 +25,12 @@ Currently, its purpose is to show learners their progress toward the
 competencies a course is tagged with, starting with widgets on the Progress
 tab of the Learning frontend app.
 
+The app adds two widgets to the Learning app's Progress tab: a competency
+progress panel at the top of the main column, above the course completion
+card, and a competency summary at the top of the right column, above the
+certificate status panel.  Both are placeholders for now, and both appear on
+every course's Progress tab.
+
 This package is a `frontend-base`_ application: a library that plugs into
 the Open edX frontend shell rather than a standalone webpack-bundled MFE.
 
@@ -53,6 +59,10 @@ Django apps that ``openedx-platform`` installs.
 Standalone Development
 ----------------------
 
+The Progress tab widgets do not appear in standalone mode, because they
+render only inside the Learning app.  To see them, skip this section and
+follow `Developing Against the Learning App`_.
+
 Use the version of Node specified in the ``.nvmrc`` file.
 
 To run this app against a running Open edX backend:
@@ -75,6 +85,93 @@ bind-mount it as an npm workspace:
     sudo mount --bind /path/to/frontend-base packages/frontend-base
     npm install
     npm run dev:packages
+
+Developing Against the Learning App
+-----------------------------------
+
+The widgets appear only inside the Learning app, so develop them in a local
+`frontend-app-learning`_ checkout that hosts this package as an npm
+workspace.  You need:
+
+- Linux, or WSL2 on Windows.  The steps use ``sudo mount --bind``, which
+  macOS and Windows outside WSL2 do not have.
+- A running Open edX backend.
+- The version of Node specified in the ``.nvmrc`` file.
+- A Learning checkout of ``master`` from after its conversion to
+  ``frontend-base``.  The Progress tab slots these widgets use do not exist
+  on older branches.
+- No ``node_modules`` directory in this repository.  If you ran
+  ``npm install`` here, as `Standalone Development`_ does, delete
+  ``node_modules`` or use a fresh clone.  The package otherwise loads its own
+  copies of the dependencies it shares with Learning.  With a second copy of
+  ``react-router-dom``, the widgets cannot read the route.
+
+The steps below overwrite the Learning checkout's ``site.config.dev.tsx``
+and change its ``package-lock.json``.  Keep both changes out of any Learning
+commit.  The end of this section says how to undo them.
+
+From the root of the Learning checkout, bind-mount this repository as a
+workspace package and install:
+
+.. code-block:: sh
+
+    mkdir -p packages/frontend-app-competencies
+    sudo mount --bind /path/to/frontend-app-competencies packages/frontend-app-competencies
+    cp packages/frontend-app-competencies/example.site.config.dev.tsx site.config.dev.tsx
+    npm install
+
+Use a bind mount, not a symlink.  Node resolves a symlink to its real path,
+and the package then fails to find the dependencies hoisted into the Learning
+checkout's ``node_modules``.  Do not run ``npm install`` inside this
+repository while it is mounted, for the same reason it must have no
+``node_modules`` to begin with.
+
+``example.site.config.dev.tsx`` is Learning's own development site config
+with ``competenciesApp`` added to its ``apps``, served on port 1994 so that
+it does not collide with a Learning app that Tutor is already serving on
+port 2000.
+
+The Learning site imports this package's compiled output, so build it and
+keep it rebuilding in one terminal, from the mounted path:
+
+.. code-block:: sh
+
+    cd packages/frontend-app-competencies
+    npm run watch:build
+
+Wait for the first build to finish, then start the Learning dev server in
+another terminal, from the root of the Learning checkout:
+
+.. code-block:: sh
+
+    PORT=1994 PUBLIC_PATH=/learning npx openedx dev
+
+Run this command rather than ``npm run dev`` or ``npm run dev:packages``,
+which always serve on port 2000.  The port must match the ``baseUrl`` in the
+site config.
+
+Log in to the LMS at ``http://local.openedx.io:8000``, then open a course's
+Progress tab at
+``http://apps.local.openedx.io:1994/learning/course/<course id>/progress``.
+Both widgets appear there.  The course ID is the part of a course's address
+in the LMS that starts with ``course-v1:``.  Links from the LMS still point
+at port 2000, so change the port in the address bar after following one.
+
+To see what course staff see when they view a learner's progress, log in as
+a user with staff access to the course and add the learner's user ID to the
+address: ``.../progress/<user id>``.  Both widgets then also show a
+``Learner:`` line with that ID.  To find a user ID, go to the LMS's
+Django admin at ``http://local.openedx.io:8000/admin/auth/user/`` and open
+the user.  The number in the address of the user's page is the ID.
+
+While the repository is mounted, run its lint, tests, and build from the
+mounted path too, since that is where its dependencies resolve.
+
+When you are done, undo the changes to the Learning checkout with
+``git checkout site.config.dev.tsx package-lock.json``, and unmount this
+repository with ``sudo umount packages/frontend-app-competencies``.
+
+.. _frontend-app-learning: https://github.com/openedx/frontend-app-learning
 
 Building and Testing
 --------------------
@@ -101,11 +198,16 @@ Project Structure
 The layout follows the standard `frontend-base app layout`_:
 
 - ``src/app.ts`` - the app configuration imported by ``site.config.*.tsx``
-- ``src/constants.ts`` - the app's ``appId``
+- ``src/constants.ts`` - the app's ``appId``, and the IDs of its widgets and
+  of the Learning slots they go into
+- ``src/data/`` - hooks that read data the widgets need
 - ``src/index.ts`` - the package's public exports (this is a library)
 - ``src/slots.tsx`` - the slot operations the app applies to the shell
 - ``src/slots/`` - the slots this app offers to consumers
+- ``src/tests/`` - helpers shared by the tests; not published
 - ``src/widgets/`` - the widgets this app inserts into slots
+- ``src/widgets/CompetencyProgress/`` - the two Progress tab widgets and their
+  slot operations
 
 .. _frontend-base app layout: https://github.com/openedx/frontend-base/blob/main/docs/how_tos/migrate-frontend-app.md#src-file-structure
 
