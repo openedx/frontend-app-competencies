@@ -25,6 +25,12 @@ Currently, its purpose is to show learners their progress toward the
 competencies a course is tagged with, starting with widgets on the Progress
 tab of the Learning frontend app.
 
+The app adds two widgets to the Learning app's Progress tab: a competency
+progress panel at the top of the main column, above the course completion
+card, and a competency summary at the top of the right column, above the
+certificate status panel.  Both are placeholders for now, and both appear on
+every course's Progress tab.
+
 This package is a `frontend-base`_ application: a library that plugs into
 the Open edX frontend shell rather than a standalone webpack-bundled MFE.
 
@@ -53,6 +59,10 @@ Django apps that ``openedx-platform`` installs.
 Standalone Development
 ----------------------
 
+The Progress tab widgets do not appear in standalone mode, because they
+render only inside the Learning app.  To see them, skip this section and
+follow `Developing Against the Learning App`_.
+
 Use the version of Node specified in the ``.nvmrc`` file.
 
 To run this app against a running Open edX backend:
@@ -75,6 +85,57 @@ bind-mount it as an npm workspace:
     sudo mount --bind /path/to/frontend-base packages/frontend-base
     npm install
     npm run dev:packages
+
+Developing Against the Learning App
+-----------------------------------
+
+The widgets appear only inside the Learning app.  To see them, host this
+package in a local `frontend-template-site`_ checkout, whose development
+site already includes the Learning app.  You also need a running Open edX
+backend.
+
+Follow the template site's `Local Development with Workspaces`_
+instructions to put this repository under its ``packages/`` directory.
+`How I do frontend-base development`_ describes the same workflow in more
+detail.
+
+Then add this app to the template site's ``site.config.dev.tsx``:
+
+.. code-block:: typescript
+
+    import { competenciesApp } from '@openedx/frontend-app-competencies';
+
+    const siteConfig: SiteConfig = {
+      // ...
+      apps: [
+        // ...
+        learningApp,
+        competenciesApp,
+      ],
+    };
+
+Start the site with ``npm run dev:packages``, from the root of the template
+site.  It builds this package, rebuilds it when it changes, and serves the
+site.
+
+Log in to the LMS, then open a course's Progress tab at
+``<site base URL>/learning/course/<course id>/progress``.  Both widgets
+appear there.  The site's base URL is the ``baseUrl`` in the template site's
+``site.config.dev.tsx``.  The course ID is the part of a course's address in
+the LMS that starts with ``course-v1:``.
+
+To see what course staff see when they view a learner's progress, log in as
+a user with staff access to the course and add the learner's user ID to the
+address: ``.../progress/<user id>``.  Both widgets then also show a
+``Learner:`` line with that ID.  This needs a version of the Learning app
+that passes ``targetUserId`` to the two slots.  With an older version, the
+line does not appear.  To find a user ID, go to the ``/admin/auth/user/``
+page of the LMS's Django admin and open the user.  The number in the address
+of the user's page is the ID.
+
+.. _frontend-template-site: https://github.com/openedx/frontend-template-site
+.. _Local Development with Workspaces: https://github.com/openedx/frontend-template-site#local-development-with-workspaces
+.. _How I do frontend-base development: https://discuss.openedx.org/t/how-i-do-frontend-base-development/19501
 
 Building and Testing
 --------------------
@@ -101,11 +162,14 @@ Project Structure
 The layout follows the standard `frontend-base app layout`_:
 
 - ``src/app.ts`` - the app configuration imported by ``site.config.*.tsx``
-- ``src/constants.ts`` - the app's ``appId``
+- ``src/constants.ts`` - the app's ``appId``, and the IDs of its widgets and
+  of the Learning slots they go into
 - ``src/index.ts`` - the package's public exports (this is a library)
 - ``src/slots.tsx`` - the slot operations the app applies to the shell
 - ``src/slots/`` - the slots this app offers to consumers
 - ``src/widgets/`` - the widgets this app inserts into slots
+- ``src/widgets/CompetencyProgress/`` - the two Progress tab widgets and their
+  slot operations
 
 .. _frontend-base app layout: https://github.com/openedx/frontend-base/blob/main/docs/how_tos/migrate-frontend-app.md#src-file-structure
 
